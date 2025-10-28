@@ -1,0 +1,44 @@
+FROM postgres:18
+
+# Install dependencies for building extensions
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    postgresql-server-dev-18 \
+    git \
+    curl \
+    ca-certificates \
+    clang \
+    llvm-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install pg_cron extension
+RUN git clone https://github.com/citusdata/pg_cron.git /tmp/pg_cron \
+    && cd /tmp/pg_cron \
+    && make \
+    && make install \
+    && rm -rf /tmp/pg_cron
+
+# Install pg_incremental extension from local files
+COPY . /tmp/pg_incremental
+RUN cd /tmp/pg_incremental \
+    && make \
+    && make install \
+    && rm -rf /tmp/pg_incremental
+
+# Add pg_cron and pg_incremental to shared_preload_libraries
+RUN echo "shared_preload_libraries = 'pg_cron,pg_incremental'" >> /usr/share/postgresql/postgresql.conf.sample
+RUN echo "cron.database_name = 'development'" >> /usr/share/postgresql/postgresql.conf.sample
+
+
+# Copy custom initialization script
+COPY init-db-data.sql /docker-entrypoint-initdb.d/
+
+# Clean up build dependencies to reduce image size
+RUN apt-get purge -y \
+    build-essential \
+    postgresql-server-dev-18 \
+    git \
+    clang \
+    llvm-dev \
+    && apt-get autoremove -y \
+    && apt-get clean
